@@ -13,6 +13,10 @@ using NeoAPI.DTOs.ReunionDiaria;
 using NeoAPI.DTOs.Maestra;
 using NeoAPI.DTOs.PNC;
 using NeoAPI.ModelsDOCIng;
+using NeoAPI.DTOs.Crp;
+using NeoAPI.Models.Crp;
+using EmpresaCrpDTO = NeoAPI.DTOs.Crp.EmpresaDTO;
+using EmpresaCrp = NeoAPI.Models.Crp.Empresa;
 using Microsoft.VisualStudio.Web.CodeGenerators.Mvc.Templates.Blazor;
 
 
@@ -201,7 +205,17 @@ namespace NeoAPI.AutoMapper
             CreateMap<CausaCalidadVDTO, CausaCalidadV>().ReverseMap();
 
 
-
+            // Crp
+           // CRP
+            CreateMap<EmpresaCrpDTO, EmpresaCrp>().ReverseMap();
+            CreateMap<DepartamentoDTO, Departamento>().ReverseMap();
+            CreateMap<ProyectoDTO, Proyecto>().ReverseMap();
+            CreateMap<PresupueMeDTO, PresupueMe>().ReverseMap();
+            CreateMap<OperacionesRealDTO, OperacionesReal>().ReverseMap();
+            CreateMap<RealFinanzaDTO, RealFinanza>().ReverseMap();
+            CreateMap<RolCrpDTO, RolCrp>().ReverseMap();
+            CreateMap<UsuarioCrpDTO, UsuarioCrp>().ReverseMap();
+            CreateMap<UsuarioEmpresaDTO, UsuarioEmpresa>().ReverseMap();
 
 
             // CreateMap<List<NeoAPI.Models.Neo.Pai>, List<NeoAPI.DTOs.Maestra.PaiDTO>>()
