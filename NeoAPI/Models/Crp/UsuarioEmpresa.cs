@@ -11,7 +11,11 @@ public partial class UsuarioEmpresa
 
     public int Idempresa { get; set; }
 
+    public int IdDepartamento { get; set; }
+
     public int Idrol { get; set; }
+
+    public virtual Departamento IdDepartamentoNavigation { get; set; } = null!;
 
     public virtual Empresa IdempresaNavigation { get; set; } = null!;
 

@@ -14,6 +14,7 @@ using NeoAPI.Logic.MaquinasGespline;
 using NeoAPI.Logic.Reuniones;
 using NeoAPI.RRHHModels;
 using NeoAPI.Models.RRHHModels;
+using NeoAPI.Models.Crp;
 
 
 var builder = WebApplication.CreateBuilder(args);
@@ -38,6 +39,7 @@ builder.Services.AddDbContext<PolybaseBPCSCenContext>(options =>options.UseSqlSe
 builder.Services.AddDbContext<DbSPIContext>(options =>options.UseSqlServer(builder.Configuration.GetConnectionString("SPI")), ServiceLifetime.Transient);
 builder.Services.AddDbContext<GesplineContext>(options =>options.UseSqlServer(builder.Configuration.GetConnectionString("Gespline")), ServiceLifetime.Transient);
 builder.Services.AddDbContext<DbRegistNominaContext>(options =>options.UseSqlServer(builder.Configuration.GetConnectionString("DbRegistNomina")));
+builder.Services.AddDbContext<CrpContext>(options => options.UseSqlServer(builder.Configuration.GetConnectionString("Crp")), ServiceLifetime.Transient);
 
 builder.Services.AddAutoMapper(typeof(Program));//Configurar mapeos de Profiles
 var app = builder.Build();

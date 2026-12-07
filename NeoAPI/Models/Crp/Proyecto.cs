@@ -21,7 +21,7 @@ public partial class Proyecto
 
     public int IdEmpresa { get; set; }
 
-    public int IdDpto { get; set; }
+    public int IdDepartamento { get; set; }
 
     public virtual Departamento Departamento { get; set; } = null!;
 
