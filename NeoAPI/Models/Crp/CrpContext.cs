@@ -52,6 +52,9 @@ public partial class CrpContext : DbContext
                 "UQ_Departamento_Empresa"
             ).IsUnique();
 
+            entity.Property(e => e.IdEmpresa)
+                .HasColumnName("IdEmpresa");
+
             entity.Property(e => e.Descripcion)
                 .HasMaxLength(100)
                 .IsUnicode(false);
@@ -59,6 +62,13 @@ public partial class CrpContext : DbContext
             entity.Property(e => e.Nombre)
                 .HasMaxLength(50)
                 .IsUnicode(false);
+
+            entity.HasOne<Empresa>()
+                .WithMany(e => e.Departamentos)
+                .HasForeignKey(e => e.IdEmpresa)
+                .HasPrincipalKey(e => e.IdEmpresa)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_Departamento_Empresa");
         });
 
         modelBuilder.Entity<Empresa>(entity =>
