@@ -1,7 +1,7 @@
-
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NeoAPI.Models.Crp;
+using NeoAPI.DTOs.Crp;
 
 namespace NeoAPI.Controllers.Crp;
 
@@ -16,6 +16,8 @@ public class UsuarioController : ControllerBase
         _context = context;
     }
 
+    // GET: api/crp/Usuario
+    // GET: api/crp/Usuario?id=1
     [HttpGet]
     public async Task<IActionResult> GetUsuarios(int? id)
     {
@@ -41,5 +43,60 @@ public class UsuarioController : ControllerBase
             return NotFound("No hay usuarios activos registrados.");
 
         return Ok(result);
+    }
+
+    // POST: api/crp/Usuario/Login
+    [HttpPost("Login")]
+    public async Task<IActionResult> Login([FromBody] LoginDTO login)
+    {
+        if (string.IsNullOrWhiteSpace(login.Usuario) ||
+            string.IsNullOrWhiteSpace(login.Contraseña))
+        {
+            return BadRequest("Debe ingresar el usuario y la contraseña.");
+        }
+
+        var usuario = await _context.UsuarioCrps
+            .FirstOrDefaultAsync(x =>
+                x.Usuario == login.Usuario &&
+                x.Estado == true);
+
+        if (usuario == null || usuario.Contraseña != login.Contraseña)
+        {
+            return Unauthorized("Usuario o contraseña incorrectos.");
+        }
+
+        var asignaciones = await _context.UsuarioEmpresas
+            .Where(x => x.Idusuario == usuario.Idusuario)
+            .Select(x => new
+            {
+                x.IdusuarioEmpresa,
+                x.Idempresa,
+                x.IdDepartamento,
+                x.Idrol
+            })
+            .ToListAsync();
+
+        if (!asignaciones.Any())
+        {
+            return Conflict(
+                "El usuario no tiene una empresa o departamento asignado."
+            );
+        }
+
+        return Ok(new
+        {
+            mensaje = "Inicio de sesión exitoso.",
+
+            usuario = new
+            {
+                usuario.Idusuario,
+                usuario.Nombre,
+                usuario.Apellido,
+                usuario.Correo,
+                usuario.Usuario
+            },
+
+            asignaciones
+        });
     }
 }
