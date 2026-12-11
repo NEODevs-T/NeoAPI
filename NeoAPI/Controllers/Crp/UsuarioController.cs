@@ -1,5 +1,10 @@
+
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
 using NeoAPI.Models.Crp;
 using NeoAPI.DTOs.Crp;
 
@@ -10,14 +15,16 @@ namespace NeoAPI.Controllers.Crp;
 public class UsuarioController : ControllerBase
 {
     private readonly CrpContext _context;
+    private readonly IConfiguration _configuration;
 
-    public UsuarioController(CrpContext context)
+    public UsuarioController(
+        CrpContext context,
+        IConfiguration configuration)
     {
         _context = context;
+        _configuration = configuration;
     }
 
-    // GET: api/crp/Usuario
-    // GET: api/crp/Usuario?id=1
     [HttpGet]
     public async Task<IActionResult> GetUsuarios(int? id)
     {
@@ -25,7 +32,11 @@ public class UsuarioController : ControllerBase
             .Where(x => x.Estado == true);
 
         if (id.HasValue)
-            query = query.Where(x => x.Idusuario == id.Value);
+        {
+            query = query.Where(
+                x => x.Idusuario == id.Value
+            );
+        }
 
         var result = await query
             .Select(x => new
@@ -40,19 +51,25 @@ public class UsuarioController : ControllerBase
             .ToListAsync();
 
         if (!result.Any())
-            return NotFound("No hay usuarios activos registrados.");
+        {
+            return NotFound(
+                "No hay usuarios activos registrados."
+            );
+        }
 
         return Ok(result);
     }
 
-    // POST: api/crp/Usuario/Login
     [HttpPost("Login")]
-    public async Task<IActionResult> Login([FromBody] LoginDTO login)
+    public async Task<IActionResult> Login(
+        [FromBody] LoginDTO login)
     {
         if (string.IsNullOrWhiteSpace(login.Usuario) ||
             string.IsNullOrWhiteSpace(login.Contraseña))
         {
-            return BadRequest("Debe ingresar el usuario y la contraseña.");
+            return BadRequest(
+                "Debe ingresar el usuario y la contraseña."
+            );
         }
 
         var usuario = await _context.UsuarioCrps
@@ -60,32 +77,49 @@ public class UsuarioController : ControllerBase
                 x.Usuario == login.Usuario &&
                 x.Estado == true);
 
-        if (usuario == null || usuario.Contraseña != login.Contraseña)
+        if (usuario == null ||
+            usuario.Contraseña != login.Contraseña)
         {
-            return Unauthorized("Usuario o contraseña incorrectos.");
-        }
-
-        var asignaciones = await _context.UsuarioEmpresas
-            .Where(x => x.Idusuario == usuario.Idusuario)
-            .Select(x => new
-            {
-                x.IdusuarioEmpresa,
-                x.Idempresa,
-                x.IdDepartamento,
-                x.Idrol
-            })
-            .ToListAsync();
-
-        if (!asignaciones.Any())
-        {
-            return Conflict(
-                "El usuario no tiene una empresa o departamento asignado."
+            return Unauthorized(
+                "Usuario o contraseña incorrectos."
             );
         }
+
+        var asignacion = await _context.UsuarioEmpresas
+            .Include(x => x.IdempresaNavigation)
+            .Include(x => x.IdDepartamentoNavigation)
+            .Include(x => x.IdrolNavigation)
+            .FirstOrDefaultAsync(x =>
+                x.Idusuario == usuario.Idusuario);
+
+        if (asignacion == null)
+        {
+            return Conflict(
+                "El usuario no tiene una empresa, departamento o rol asignado."
+            );
+        }
+
+        if (asignacion.IdrolNavigation == null ||
+            !asignacion.IdrolNavigation.Estado)
+        {
+            return Conflict(
+                "El rol asignado no está activo."
+            );
+        }
+
+        var expiracion = DateTime.UtcNow.AddHours(8);
+
+        var token = CrearToken(
+            usuario,
+            asignacion,
+            expiracion
+        );
 
         return Ok(new
         {
             mensaje = "Inicio de sesión exitoso.",
+            token,
+            expiracion,
 
             usuario = new
             {
@@ -96,7 +130,100 @@ public class UsuarioController : ControllerBase
                 usuario.Usuario
             },
 
-            asignaciones
+            asignacion = new
+            {
+                asignacion.IdusuarioEmpresa,
+                asignacion.Idempresa,
+                asignacion.IdDepartamento,
+                asignacion.Idrol,
+                Rol = asignacion.IdrolNavigation.Nombre
+            }
         });
+    }
+
+    private string CrearToken(
+        UsuarioCrp usuario,
+        UsuarioEmpresa asignacion,
+        DateTime expiracion)
+    {
+        var claims = new List<Claim>
+        {
+            new Claim(
+                ClaimTypes.NameIdentifier,
+                usuario.Idusuario.ToString()
+            ),
+
+            new Claim(
+                ClaimTypes.Name,
+                usuario.Usuario
+            ),
+
+            new Claim(
+                ClaimTypes.GivenName,
+                usuario.Nombre
+            ),
+
+            new Claim(
+                ClaimTypes.Surname,
+                usuario.Apellido
+            ),
+
+            // El rol se obtiene directamente de la base de datos.
+            // No existen roles definidos manualmente en la API.
+            new Claim(
+                ClaimTypes.Role,
+                asignacion.IdrolNavigation.Nombre
+            ),
+
+            new Claim(
+                "IdUsuarioEmpresa",
+                asignacion.IdusuarioEmpresa.ToString()
+            ),
+
+            new Claim(
+                "IdEmpresa",
+                asignacion.Idempresa.ToString()
+            ),
+
+            new Claim(
+                "IdDepartamento",
+                asignacion.IdDepartamento.ToString()
+            ),
+
+            new Claim(
+                "IdRol",
+                asignacion.Idrol.ToString()
+            )
+        };
+
+        // Obtener la clave desde AppSettings:Token
+        var key = _configuration
+            .GetSection("AppSettings:Token")
+            .Value;
+
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            throw new InvalidOperationException(
+                "No se ha configurado AppSettings:Token."
+            );
+        }
+
+        var securityKey = new SymmetricSecurityKey(
+            Encoding.UTF8.GetBytes(key)
+        );
+
+        var credentials = new SigningCredentials(
+            securityKey,
+            SecurityAlgorithms.HmacSha512Signature
+        );
+
+        var token = new JwtSecurityToken(
+            claims: claims,
+            expires: expiracion,
+            signingCredentials: credentials
+        );
+
+        return new JwtSecurityTokenHandler()
+            .WriteToken(token);
     }
 }
