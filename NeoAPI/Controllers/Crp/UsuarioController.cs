@@ -85,25 +85,21 @@ public class UsuarioController : ControllerBase
             );
         }
 
-        var asignacion = await _context.UsuarioEmpresas
+        // CAMBIO 1: Obtener todas las asignaciones activas.
+        var asignaciones = await _context.UsuarioEmpresas
             .Include(x => x.IdempresaNavigation)
             .Include(x => x.IdDepartamentoNavigation)
             .Include(x => x.IdrolNavigation)
-            .FirstOrDefaultAsync(x =>
-                x.Idusuario == usuario.Idusuario);
+            .Where(x =>
+                x.Idusuario == usuario.Idusuario &&
+                x.IdrolNavigation != null &&
+                x.IdrolNavigation.Estado)
+            .ToListAsync();
 
-        if (asignacion == null)
+        if (!asignaciones.Any())
         {
             return Conflict(
-                "El usuario no tiene una empresa, departamento o rol asignado."
-            );
-        }
-
-        if (asignacion.IdrolNavigation == null ||
-            !asignacion.IdrolNavigation.Estado)
-        {
-            return Conflict(
-                "El rol asignado no está activo."
+                "El usuario no tiene una empresa, departamento o rol activo asignado."
             );
         }
 
@@ -111,10 +107,11 @@ public class UsuarioController : ControllerBase
 
         var token = CrearToken(
             usuario,
-            asignacion,
+            asignaciones,
             expiracion
         );
 
+        // CAMBIO 2: Devolver todas las asignaciones.
         return Ok(new
         {
             mensaje = "Inicio de sesión exitoso.",
@@ -130,20 +127,21 @@ public class UsuarioController : ControllerBase
                 usuario.Usuario
             },
 
-            asignacion = new
+            asignaciones = asignaciones.Select(asignacion => new
             {
                 asignacion.IdusuarioEmpresa,
                 asignacion.Idempresa,
                 asignacion.IdDepartamento,
                 asignacion.Idrol,
                 Rol = asignacion.IdrolNavigation.Nombre
-            }
+            }).ToList()
         });
     }
 
+    // CAMBIO 3: Recibir una lista de asignaciones.
     private string CrearToken(
         UsuarioCrp usuario,
-        UsuarioEmpresa asignacion,
+        List<UsuarioEmpresa> asignaciones,
         DateTime expiracion)
     {
         var claims = new List<Claim>
@@ -166,35 +164,37 @@ public class UsuarioController : ControllerBase
             new Claim(
                 ClaimTypes.Surname,
                 usuario.Apellido
-            ),
-
-            // El rol se obtiene directamente de la base de datos.
-            // No existen roles definidos manualmente en la API.
-            new Claim(
-                ClaimTypes.Role,
-                asignacion.IdrolNavigation.Nombre
-            ),
-
-            new Claim(
-                "IdUsuarioEmpresa",
-                asignacion.IdusuarioEmpresa.ToString()
-            ),
-
-            new Claim(
-                "IdEmpresa",
-                asignacion.Idempresa.ToString()
-            ),
-
-            new Claim(
-                "IdDepartamento",
-                asignacion.IdDepartamento.ToString()
-            ),
-
-            new Claim(
-                "IdRol",
-                asignacion.Idrol.ToString()
             )
         };
+
+        // Agregar los datos de todas las asignaciones.
+        foreach (var asignacion in asignaciones)
+        {
+            claims.Add(new Claim(
+                ClaimTypes.Role,
+                asignacion.IdrolNavigation.Nombre
+            ));
+
+            claims.Add(new Claim(
+                "IdUsuarioEmpresa",
+                asignacion.IdusuarioEmpresa.ToString()
+            ));
+
+            claims.Add(new Claim(
+                "IdEmpresa",
+                asignacion.Idempresa.ToString()
+            ));
+
+            claims.Add(new Claim(
+                "IdDepartamento",
+                asignacion.IdDepartamento.ToString()
+            ));
+
+            claims.Add(new Claim(
+                "IdRol",
+                asignacion.Idrol.ToString()
+            ));
+        }
 
         // Obtener la clave desde AppSettings:Token
         var key = _configuration
